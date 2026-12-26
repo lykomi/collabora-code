@@ -1,2 +1,4 @@
 fuzzer/*/corpus/* binary
 fuzzer/*-data/* binary
+
+.github/workflows/*.lock.yml linguist-generated=true

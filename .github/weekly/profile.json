@@ -1,0 +1,13 @@
+{
+  "repo": "lykomi/collabora-code",
+  "branch": "main",
+  "suite": "stdlib",
+  "paths": [
+    "scripts/untranslated.py",
+    "tests/test_untranslated.py"
+  ],
+  "issues": false,
+  "features": {
+    "translation-summary": "Add an opt-in count summary to the local untranslated strings tool without changing its existing output by default. Test with tiny local fixtures. Never contact an upstream service."
+  }
+}
