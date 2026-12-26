@@ -18,7 +18,7 @@ import re
 
 
 def usageAndExit():
-    message = """usage: {program} online_dir lo_translations_dir lang
+    message = """usage: {program} [--summary] online_dir lo_translations_dir lang
 
 Prints en-US strings that do not have translations in the specified language.
 
@@ -68,12 +68,17 @@ def uniq(seq):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 4:
+    args = sys.argv[1:]
+    showSummary = "--summary" in args
+    if showSummary:
+        args.remove("--summary")
+
+    if len(args) != 3:
         usageAndExit()
 
-    onlineDir = sys.argv[1]
-    translationsDir = sys.argv[2]
-    lang = sys.argv[3]
+    onlineDir = args[0]
+    translationsDir = args[1]
+    lang = args[2]
 
     dir = translationsDir + '/source/'
 
@@ -171,7 +176,11 @@ if __name__ == "__main__":
 
 # Print the results
 
-    for elem in uniq(untranslated):
+    untranslated = uniq(untranslated)
+    for elem in untranslated:
         print(elem)
+
+    if showSummary:
+        print("Untranslated strings: {}".format(len(untranslated)))
 
 # vim: set shiftwidth=4 softtabstop=4 expandtab:
