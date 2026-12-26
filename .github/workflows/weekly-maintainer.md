@@ -44,6 +44,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           ENABLED: ${{ vars.WEEKLY_MAINTAINER }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: steps.pick.outputs.go == 'yes'
+        with:
+          name: ${{ steps.pick.outputs.marker }}
+          path: ${{ runner.temp }}/weekly-task.txt
+          retention-days: 90
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: steps.pick.outputs.go == 'yes' && startsWith(steps.pick.outputs.subject, 'answer issue ')
         with:
           name: selected-question
