@@ -74,6 +74,7 @@ safe-outputs:
   report-failure-as-issue: false
   create-pull-request:
     title-prefix: "[weekly] "
+    branch-prefix: "weekly/"
     draft: true
     patch-format: bundle
     max: 1
