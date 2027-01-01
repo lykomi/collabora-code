@@ -57,13 +57,14 @@ jobs:
             libcppunit-dev libgif-dev libpng-dev libssl-dev libtool libzstd-dev \
             meson nasm ninja-build pkg-config python3-lxml python3-polib
 
-      - name: Build Writer and test tracked replacements
+      - name: Prepare pinned Writer dependencies and verify their ABI
         working-directory: engine
         run: |
           ./autogen.sh --with-distro=CPLinux-LOKit --disable-epm --without-package-format \
             --disable-symbols --disable-ccache --without-java --without-fonts --with-lang=en-US \
             --with-parallelism="$(nproc)"
-          make bootstrap download
+          make bootstrap download \
+            WGET='wget --connect-timeout=25 --read-timeout=45 --tries=6 --retry-connrefused --waitretry=5 --retry-on-http-error=429,502,503,504'
           # libnumbertext sets its own CPPFLAGS. Keep its string ABI aligned
           # without overriding gbuild's optimization and hardening flags.
           export libnumbertext_CPPFLAGS="$CPPFLAGS"
@@ -73,6 +74,11 @@ jobs:
               > "$RUNNER_TEMP/numbertext-symbols"
             grep -Eq ' [TW] _ZN10Numbertext14string2wstringERKSs$' "$RUNNER_TEMP/numbertext-symbols"
           fi
+
+      - name: Build Writer and test tracked replacements
+        working-directory: engine
+        run: |
+          export libnumbertext_CPPFLAGS="$CPPFLAGS"
           make -f Makefile.gbuild -rs -j"$(nproc)" \
             Module_liblangtag Module_svtools Module_sfx2 Module_svx Module_cui \
             Module_framework Module_uui Module_extras
