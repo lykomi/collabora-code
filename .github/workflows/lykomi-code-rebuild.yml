@@ -38,6 +38,7 @@ jobs:
       CC: gcc-${{ matrix.compiler }}
       CXX: g++-${{ matrix.compiler }}
       CPPFLAGS: -D_GLIBCXX_USE_CXX11_ABI=${{ matrix.string_abi }}
+      EXPECTED_STRING_ABI: ${{ matrix.string_abi }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -63,7 +64,15 @@ jobs:
             --disable-symbols --disable-ccache --without-java --without-fonts --with-lang=en-US \
             --with-parallelism="$(nproc)"
           make bootstrap download
-          make -f Makefile.gbuild -rs -j"$(nproc)" Module_argon2
+          # libnumbertext sets its own CPPFLAGS. Keep its string ABI aligned
+          # without overriding gbuild's optimization and hardening flags.
+          export libnumbertext_CPPFLAGS="$CPPFLAGS"
+          make -f Makefile.gbuild -rs -j"$(nproc)" Module_argon2 Module_libnumbertext
+          if [[ "$EXPECTED_STRING_ABI" == 0 ]]; then
+            nm -g --defined-only workdir/UnpackedTarball/libnumbertext/src/.libs/libnumbertext-1.0.a \
+              > "$RUNNER_TEMP/numbertext-symbols"
+            grep -Eq ' [TW] _ZN10Numbertext14string2wstringERKSs$' "$RUNNER_TEMP/numbertext-symbols"
+          fi
           make -f Makefile.gbuild -rs -j"$(nproc)" \
             Module_liblangtag Module_svtools Module_sfx2 Module_svx Module_cui \
             Module_framework Module_uui Module_extras
