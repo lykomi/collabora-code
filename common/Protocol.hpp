@@ -540,39 +540,58 @@ namespace COOLProtocol
         return ret;
     }
 
+    inline bool isTrackedPassageCommand(std::string_view command)
+    {
+        return Util::iequal(getUnoCommandName(command), "ReplaceTrackedPassage");
+    }
+
+    /// The expected and replacement text are document content.
+    inline bool isTrackedPassageMessage(std::string_view payload)
+    {
+        bool routed = false;
+        bool isTrackedPassage = false;
+        StringVector::tokenize_foreach(
+            [&](size_t index, std::string_view token) {
+                if (index == 0)
+                {
+                    routed = token.starts_with("child-") || token.starts_with("client-");
+                    if (routed)
+                        return false;
+                }
+                if (index == static_cast<size_t>(routed))
+                    return token != "uno";
+                isTrackedPassage = isTrackedPassageCommand(token);
+                return true;
+            },
+            payload.data(), payload.size());
+        return isTrackedPassage;
+    }
+
     /// Returns an abbreviation of the message (the first line, indicating truncation). We assume
     /// that it adheres to the COOL protocol, i.e. that there is always a first (or only) line that
     /// is in printable UTF-8. I.e. no encoding of binary bytes is done. The format of the result is
     /// not guaranteed to be stable. It is to be used for logging purposes only, not for decoding
     /// protocol frames.
-    inline
-    std::string getAbbreviatedMessage(const char *message, const int length)
-    {
-        if (message == nullptr || length <= 0)
-        {
-            return std::string();
-        }
-
-        const size_t spanLen = Util::getDelimiterPosition(message,
-            std::min(length, maxNonAbbreviatedMsgLen), '\n');
-
-        // If first line is less than the length (minus newline), add ellipsis.
-        if (shouldEllipse(message, length, spanLen))
-            return truncateUtf8(message, length, spanLen) + "...";
-
-        return std::string(message, spanLen);
-    }
-
     inline std::string getAbbreviatedMessage(const std::string_view message)
     {
-        const size_t spanLen = Util::getDelimiterPosition(message.data(),
-            std::min<size_t>(message.size(), maxNonAbbreviatedMsgLen), '\n');
+        const size_t spanLen = Util::getDelimiterPosition(
+            message.data(), std::min<size_t>(message.size(), maxNonAbbreviatedMsgLen), '\n');
+        const auto firstLine = message.substr(0, spanLen);
+        if (isTrackedPassageMessage(firstLine))
+            return "uno .uno:ReplaceTrackedPassage [text omitted]";
 
         // If first line is less than the length (minus newline), add ellipsis.
         if (shouldEllipse(message.data(), message.size(), spanLen))
             return truncateUtf8(message.data(), message.size(), spanLen) + "...";
 
-        return std::string(message.substr(0, spanLen));
+        return std::string(firstLine);
+    }
+
+    inline std::string getAbbreviatedMessage(const char* message, const int length)
+    {
+        if (message == nullptr || length <= 0)
+            return {};
+        return getAbbreviatedMessage(std::string_view(message, length));
     }
 
     template <typename T>

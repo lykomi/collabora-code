@@ -155,6 +155,7 @@ class SwUINumRuleItem;
 #define FN_CONVERT_SEL_FIELD         (FN_EDIT2 + 49)    /* convert selected field to text */
 #define FN_REDLINE_REINSTATE_ALL     (FN_EDIT2 + 50)    /* redlining reinstate all */
 #define FN_GOTO_OUTLINE_INDEX        (FN_EDIT2 + 51)    /* go to a heading by its position in the outline */
+#define FN_REPLACE_TRACKED_PASSAGE   (FN_EDIT2 + 52)    /* replace one unique passage with change tracking */
 
 // Region: View
 #define FN_DRAW_WRAP_DLG        TypedWhichId<SfxInt16Item>(FN_VIEW + 3)   /* Draw wrapping dlg */

@@ -1507,7 +1507,8 @@ bool ClientSession::_handleInput(const char *buffer, int length)
         return false;
     }
 
-    COOLWSD::dumpIncomingTrace(docBroker->getJailId(), getId(), firstLine);
+    if (!COOLProtocol::isTrackedPassageMessage(firstLine))
+        COOLWSD::dumpIncomingTrace(docBroker->getJailId(), getId(), firstLine);
 
     if (COOLProtocol::tokenIndicatesUserInteraction(tokens[0]))
     {

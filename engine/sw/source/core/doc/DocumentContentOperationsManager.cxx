@@ -4820,7 +4820,8 @@ bool DocumentContentOperationsManager::ReplaceRangeImpl( SwPaM& rPam, const OUSt
                         ::sw::mark::InsertMode::New);
 
                 m_rDoc.getIDocumentRedlineAccess().SetRedlineFlags(
-                    RedlineFlags::On | RedlineFlags::ShowInsert | RedlineFlags::ShowDelete );
+                    RedlineFlags::On | RedlineFlags::ShowMask
+                    | (eOld & RedlineFlags::DontCombineRedlines));
 
                 *aDelPam.GetPoint() = pBkmk->GetMarkPos();
                 if(pBkmk->IsExpanded())

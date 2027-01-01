@@ -723,6 +723,10 @@ interface BaseTextEditView
     [
         ExecMethod = ExecSearch ;
     ]
+    FN_REPLACE_TRACKED_PASSAGE
+    [
+        ExecMethod = ExecSearch ;
+    ]
     SID_SEARCH_OPTIONS // status()
     [
         StateMethod = StateSearch ;

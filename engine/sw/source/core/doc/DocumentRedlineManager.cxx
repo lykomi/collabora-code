@@ -1694,7 +1694,8 @@ void DocumentRedlineManager::PreAppendInsertRedline(AppendRedlineContext& rCtx)
     switch( rCtx.pRedl->GetType() )
     {
     case RedlineType::Insert:
-        if( rCtx.pRedl->IsOwnRedline( *rCtx.pNewRedl ) &&
+        if( !(GetRedlineFlags() & RedlineFlags::DontCombineRedlines) &&
+            rCtx.pRedl->IsOwnRedline( *rCtx.pNewRedl ) &&
             // don't join inserted characters with moved text
             !rCtx.pRedl->IsMoved() )
         {
@@ -2010,7 +2011,8 @@ void DocumentRedlineManager::PreAppendDeleteRedline(AppendRedlineContext& rCtx)
 
         case SwComparePosition::OverlapBefore:
         case SwComparePosition::OverlapBehind:
-            if( rCtx.pRedl->IsOwnRedline( *rCtx.pNewRedl ) &&
+            if( !(GetRedlineFlags() & RedlineFlags::DontCombineRedlines) &&
+                rCtx.pRedl->IsOwnRedline( *rCtx.pNewRedl ) &&
                 rCtx.pRedl->CanCombine( *rCtx.pNewRedl ))
             {
                 // If that's the case we can merge it, meaning
@@ -2036,7 +2038,8 @@ void DocumentRedlineManager::PreAppendDeleteRedline(AppendRedlineContext& rCtx)
             }
             [[fallthrough]];
         case SwComparePosition::CollideStart:
-            if( rCtx.pRedl->IsOwnRedline( *rCtx.pNewRedl ) &&
+            if( !(GetRedlineFlags() & RedlineFlags::DontCombineRedlines) &&
+                rCtx.pRedl->IsOwnRedline( *rCtx.pNewRedl ) &&
                 rCtx.pRedl->CanCombine( *rCtx.pNewRedl ) )
             {
                 if( IsHideChanges( GetRedlineFlags() ))
@@ -2927,6 +2930,8 @@ bool DocumentRedlineManager::AppendTableCellRedline( SwTableCellRedline* pNewRed
 void DocumentRedlineManager::CompressRedlines(size_t nStartIndex)
 {
     CHECK_REDLINE( *this )
+    if (GetRedlineFlags() & RedlineFlags::DontCombineRedlines)
+        return;
 
     void (SwRangeRedline::*pFnc)(sal_uInt16, size_t, bool) = nullptr;
     RedlineFlags eShow = RedlineFlags::ShowMask & GetRedlineFlags();

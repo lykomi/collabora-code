@@ -3045,6 +3045,21 @@ SfxVoidItem TransformDocumentStructure FN_TRANSFORM_DOCUMENT_STRUCTURE
     GroupId = SfxGroupId::Edit;
 ]
 
+SfxStringItem ReplaceTrackedPassage FN_REPLACE_TRACKED_PASSAGE
+(SfxStringItem Expected FN_PARAM_1, SfxStringItem Replacement FN_PARAM_2)
+[
+    AutoUpdate = FALSE,
+    FastCall = FALSE,
+    ReadOnlyDoc = FALSE,
+    Toggle = FALSE,
+    Container = FALSE,
+
+    AccelConfig = FALSE,
+    MenuConfig = FALSE,
+    ToolBoxConfig = FALSE,
+    GroupId = SfxGroupId::Edit;
+]
+
 SfxVoidItem InsertMultiIndex FN_INSERT_MULTI_TOX
 ()
 [

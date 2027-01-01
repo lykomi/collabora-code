@@ -19,6 +19,7 @@
 
 #include <common/CharacterConverter.hpp>
 #include <common/LangUtil.hpp>
+#include <common/Protocol.hpp>
 #include <common/Util.hpp>
 
 #include <cppunit/extensions/HelperMacros.h>
@@ -39,6 +40,7 @@ class UtilTests : public CPPUNIT_NS::TestFixture
     CPPUNIT_TEST(testBase64Encode);
     CPPUNIT_TEST(testBase64Decode);
     CPPUNIT_TEST(testIsRtlLanguage);
+    CPPUNIT_TEST(testAbbreviateTrackedPassage);
 
     CPPUNIT_TEST_SUITE_END();
 
@@ -49,6 +51,7 @@ class UtilTests : public CPPUNIT_NS::TestFixture
     void testBase64Encode();
     void testBase64Decode();
     void testIsRtlLanguage();
+    void testAbbreviateTrackedPassage();
 };
 
 void UtilTests::testCharacterConverter()
@@ -215,6 +218,21 @@ void UtilTests::testIsRtlLanguage()
     LOK_ASSERT(!LangUtil::isRtlLanguage("arn-CL"));
     LOK_ASSERT(!LangUtil::isRtlLanguage("haw"));
     LOK_ASSERT(!LangUtil::isRtlLanguage("urj"));
+}
+
+void UtilTests::testAbbreviateTrackedPassage()
+{
+    constexpr std::string_view testname = __func__;
+    constexpr std::string_view redacted = "uno .uno:ReplaceTrackedPassage [text omitted]";
+    constexpr std::string_view direct = "uno .uno:ReplaceTrackedPassage {\"text\":\"example\"}";
+    constexpr std::string_view routed = "child-1  uno   .uno:replacetrackedpassage?text=example";
+    constexpr std::string_view other = "uno .uno:InsertText uno .uno:ReplaceTrackedPassage";
+
+    LOK_ASSERT_EQUAL_STR(redacted, COOLProtocol::getAbbreviatedMessage(direct));
+    LOK_ASSERT_EQUAL_STR(redacted, COOLProtocol::getAbbreviatedMessage(routed));
+    LOK_ASSERT(COOLProtocol::isTrackedPassageMessage("  uno   .uno:ReplaceTrackedPassage {}"));
+    LOK_ASSERT(COOLProtocol::isTrackedPassageCommand(".uno:replacetrackedpassage?text=example"));
+    LOK_ASSERT_EQUAL_STR(other, COOLProtocol::getAbbreviatedMessage(other));
 }
 
 CPPUNIT_TEST_SUITE_REGISTRATION(UtilTests);

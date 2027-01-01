@@ -17,17 +17,26 @@
  *   the License at http://www.apache.org/licenses/LICENSE-2.0 .
  */
 
+#include <algorithm>
 #include <memory>
+#include <string_view>
+#include <comphelper/scopeguard.hxx>
 #include <doc.hxx>
+#include <docary.hxx>
 #include <IDocumentUndoRedo.hxx>
 #include <IDocumentContentOperations.hxx>
+#include <IDocumentRedlineAccess.hxx>
 #include <editsh.hxx>
+#include <modeltoviewhelper.hxx>
+#include <ndtxt.hxx>
 #include <pam.hxx>
+#include <redline.hxx>
 #include <swundo.hxx>
 #include <undobj.hxx>
 #include <SwRewriter.hxx>
 #include <osl/diagnose.h>
 #include <wrtsh.hxx>
+#include <viewopt.hxx>
 #include <officecfg/Office/Writer.hxx>
 
 #include <strings.hrc>
@@ -365,6 +374,108 @@ bool SwEditShell::Replace( const OUString& rNewStr, bool bRegExpRplc )
         EndAllAction();
     }
     return bRet;
+}
+
+SwEditShell::TrackedReplaceResult SwEditShell::ReplaceTrackedPassage(
+    const OUString& rExpected, const OUString& rReplacement)
+{
+    const auto isPlainText = [](std::u16string_view aText) {
+        return std::none_of(aText.begin(), aText.end(),
+                            [](sal_Unicode c) {
+                                return c == CH_TXTATR_INWORD || (c < ' ' && c != '\t');
+                            });
+    };
+    const auto isPassage = [&isPlainText](std::u16string_view aText) {
+        return !aText.empty() && aText.size() <= 2000 && isPlainText(aText);
+    };
+    CurrShell aCurrentShell(this);
+    if (!IsRedlineOn() || GetViewOptions()->IsFormView() || !isPassage(rExpected)
+        || !isPassage(rReplacement)
+        || rExpected == rReplacement)
+        return TrackedReplaceResult::Refused;
+
+    SwNodes& rNodes = GetDoc()->GetNodes();
+    std::unique_ptr<SwPaM> pMatch;
+    for (SwNodeOffset nNode(0); nNode < rNodes.Count(); ++nNode)
+    {
+        SwTextNode* pText = rNodes[nNode]->GetTextNode();
+        if (!pText || pText->Len() < rExpected.getLength() || pText->IsInRedlines()
+            || pText->IsHidden())
+            continue;
+
+        // The layout can show deleted runs between the characters the reader
+        // copies. Map the current text without changing anyone's view settings.
+        const ModelToViewHelper aProjection(*pText, nullptr, ExpandMode::HideDeletions);
+        const OUString& rCurrent = aProjection.getViewText();
+        const sal_Int32 nMatch = rCurrent.indexOf(rExpected);
+        if (nMatch == -1)
+            continue;
+        if (pMatch || rCurrent.indexOf(rExpected, nMatch + 1) != -1)
+            return TrackedReplaceResult::Ambiguous;
+
+        // The inverse map also labels the boundaries of skipped runs as fields.
+        // With HideDeletions, verify the original character positions and their round trip.
+        const sal_Int32 nViewLast = nMatch + rExpected.getLength() - 1;
+        const sal_Int32 nStart = aProjection.ConvertToModelPosition(nMatch).mnPos;
+        const sal_Int32 nLast = aProjection.ConvertToModelPosition(nViewLast).mnPos;
+        if (nStart < 0 || nStart > nLast || nLast >= pText->Len()
+            || aProjection.ConvertToViewPosition(nStart) != nMatch
+            || aProjection.ConvertToViewPosition(nLast) != nViewLast)
+            return TrackedReplaceResult::Refused;
+        const std::u16string_view aModelText(pText->GetText());
+        if (!isPlainText(aModelText.substr(nStart, nLast - nStart + 1)))
+            return TrackedReplaceResult::Refused;
+        pMatch = std::make_unique<SwPaM>(*pText, nLast + 1, *pText, nStart);
+    }
+    if (!pMatch)
+        return TrackedReplaceResult::NotFound;
+    const SwTextNode* pText = pMatch->GetPointNode().GetTextNode();
+    // Include other visible stories in the ambiguity check, but limit edits
+    // to the body, which the caller can verify in the saved document.
+    if (pText->GetIndex() <= rNodes.GetEndOfExtras().GetIndex()
+        || pText->HasHiddenCharAttribute(false)
+        || pMatch->HasReadonlySel(false, true))
+        return TrackedReplaceResult::Refused;
+
+    IDocumentRedlineAccess& rRedlines = GetDoc()->getIDocumentRedlineAccess();
+    const auto& rTable = rRedlines.GetRedlineTable();
+    SwRedlineTable::size_type nRedline;
+    rRedlines.GetRedline(*pMatch->Start(), &nRedline);
+    for (; nRedline < rTable.size(); ++nRedline)
+    {
+        const SwRangeRedline& rRedline = *rTable[nRedline];
+        if (*pMatch->End() <= *rRedline.Start())
+            break;
+        if (*rRedline.End() <= *pMatch->Start())
+            continue;
+        // A text replacement cannot retain every kind of change inside it.
+        // In particular, Writer can discard a fully covered formatting change.
+        for (sal_uInt16 nLevel = 0; nLevel < rRedline.GetStackCount(); ++nLevel)
+        {
+            const auto& rData = rRedline.GetRedlineData(nLevel);
+            if (rData.IsMoved()
+                || (rData.GetType() != RedlineType::Insert && rData.GetType() != RedlineType::Delete))
+                return TrackedReplaceResult::Refused;
+        }
+    }
+
+    // ReplaceRange records the effective deletion and insertion in one native
+    // update. There is no separate selection command that another view can
+    // invalidate between the comparison and the mutation.
+    const RedlineFlags ePreviousFlags = rRedlines.GetRedlineFlags();
+    StartAllAction();
+    const comphelper::ScopeGuard aRestore([this, &rRedlines, ePreviousFlags] {
+        rRedlines.SetRedlineFlags_intern(ePreviousFlags);
+        EndAllAction();
+    });
+    // Writer normally cancels pending inserts when their own author deletes
+    // them. Rewriting as a new suggestion must preserve those earlier changes.
+    rRedlines.SetRedlineFlags_intern(ePreviousFlags | RedlineFlags::DontCombineRedlines);
+    const bool bReplaced = GetDoc()->getIDocumentContentOperations().ReplaceRange(
+        *pMatch, rReplacement, false);
+    if (bReplaced)
+        SaveTableBoxContent(pMatch->GetPoint());
+    return bReplaced ? TrackedReplaceResult::Replaced : TrackedReplaceResult::Refused;
 }
 
 /** Replace a selected area in a text node with a given string.

@@ -208,6 +208,12 @@ class Socket {
 		this.socket = inner;
 	}
 
+	private static _outgoingMessageForLog(msg: string): string {
+		return /^ *uno +\.uno:ReplaceTrackedPassage(?=[ ?#.]|$)/i.test(msg)
+			? 'uno .uno:ReplaceTrackedPassage [text omitted]'
+			: msg;
+	}
+
 	/// Sends the message. Where the outbox takes it as a change of objects, the ticket of that
 	/// change is added to the given tickets.
 	public sendMessage(
@@ -232,7 +238,9 @@ class Socket {
 
 			if (!msg.startsWith('useractive') && !msg.startsWith('userinactive')) {
 				window.app.console.log(
-					'Ignore outgoing message due to inactivity: "' + msg + '"',
+					'Ignore outgoing message due to inactivity: "' +
+						Socket._outgoingMessageForLog(msg) +
+						'"',
 				);
 				return;
 			}
@@ -849,6 +857,8 @@ class Socket {
 	}
 
 	private _logSocket(type: Direction, msg: string): void {
+		if (type === 'OUTGOING') msg = Socket._outgoingMessageForLog(msg);
+
 		const logMessage =
 			this._map._debug.debugNeverStarted ||
 			this._map._debug.logIncomingMessages;
