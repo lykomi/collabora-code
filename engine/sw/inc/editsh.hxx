@@ -176,6 +176,12 @@ public:
            --> "xx\t<Tab>..zzz..&" */
     SW_DLLPUBLIC bool Replace( const OUString& rNewStr, bool bRegExpRplc );
 
+    enum class TrackedReplaceResult { Replaced, NotFound, Ambiguous, Refused };
+
+    /// Find and replace one passage of the current text while keeping existing revisions.
+    TrackedReplaceResult ReplaceTrackedPassage(const OUString& rExpected,
+                                               const OUString& rReplacement);
+
     /** Replace a selected range in a TextNode by given string.
      Possible comments will be kept (moved to the end of the selection). */
     bool ReplaceKeepComments( const OUString& rNewStr);

@@ -5428,19 +5428,24 @@ bool ChildSession::unoCommand(const StringVector& tokens)
         return false;
     }
 
+    const auto commandToken = tokens[1];
+    const auto command = COOLProtocol::splitCommand(commandToken).name;
     // The caret is placed through the 'textcursor' message only.
-    if (COOLProtocol::splitCommand(tokens[1]).name == ".uno:SetTextCursor")
+    if (command == ".uno:SetTextCursor")
     {
         sendTextFrameAndLogError("error: cmd=uno kind=syntax");
         return false;
     }
 
-    SigUtil::addActivity(getId(), formatUnoCommandInfo(tokens[1]));
-
+    const bool trackedPassage = COOLProtocol::isTrackedPassageCommand(commandToken);
+    const std::string_view logCommand = trackedPassage ? ".uno:ReplaceTrackedPassage"
+                                                       : std::string_view(commandToken);
+    SigUtil::addActivity(getId(), formatUnoCommandInfo(logCommand));
     // we need to get COKitCallbackType::UNO_COMMAND_RESULT callback when saving
     const bool notify = (tokens.equals(1, ".uno:Save") ||
                           tokens.equals(1, ".uno:Undo") ||
                           tokens.equals(1, ".uno:Redo") ||
+                          trackedPassage ||
                           // A view that draws from objects takes deleted objects away at once,
                           // and needs to know where the engine refused to delete them.
                           tokens.equals(1, ".uno:Delete") ||
@@ -5458,7 +5463,8 @@ bool ChildSession::unoCommand(const StringVector& tokens)
                           tokens.equals(1, ".uno:CalculateHard"));
 
     const std::string saveArgs = tokens.substrFromToken(2);
-    LOG_TRC("uno command " << tokens[1] << " " << saveArgs << " notify: " << notify);
+    LOG_TRC("uno command " << logCommand << ' '
+                           << (trackedPassage ? "[text omitted]" : saveArgs) << " notify: " << notify);
 
     // check that internal UNO commands don't make it to the core
     assert (!tokens.equals(1, ".uno:AutoSave"));
@@ -8119,6 +8125,8 @@ LogUiCommands::~LogUiCommands()
     }
     else if (_tokens->equals(0, "uno"))
     {
+        if (COOLProtocol::isTrackedPassageCommand((*_tokens)[1]))
+            return;
         if ( std::find_if(_unoCmdToNotLog.begin(), _unoCmdToNotLog.end(), [this](std::string const &S) { return (*_tokens)[1].starts_with(S); }) != _unoCmdToNotLog.end() )
             return;
         actCmd = (*_tokens)[0];

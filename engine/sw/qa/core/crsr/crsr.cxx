@@ -16,11 +16,13 @@
 #include <com/sun/star/text/XTextViewCursorSupplier.hpp>
 #include <com/sun/star/text/XTextViewCursor.hpp>
 
+#include <com/sun/star/frame/DispatchResultEvent.hpp>
 #include <comphelper/propertysequence.hxx>
 #include <svl/srchitem.hxx>
 #include <vcl/scheduler.hxx>
 
 #include <docsh.hxx>
+#include <IDocumentRedlineAccess.hxx>
 #include <unotxdoc.hxx>
 #include <wrtsh.hxx>
 #include <ndtxt.hxx>
@@ -37,6 +39,21 @@ public:
     SwCoreCrsrTest()
         : SwModelTestBase(u"/sw/qa/core/crsr/data/"_ustr)
     {
+    }
+
+protected:
+    OUString replaceTrackedPassage(const OUString& rExpected, const OUString& rReplacement)
+    {
+        const auto aResult = dispatchCommand(mxComponent, u".uno:ReplaceTrackedPassage"_ustr,
+                                             comphelper::InitPropertySequence({
+                                                 { u"Expected"_ustr, uno::Any(rExpected) },
+                                                 { u"Replacement"_ustr, uno::Any(rReplacement) },
+                                             }));
+        frame::DispatchResultEvent aEvent;
+        CPPUNIT_ASSERT(aResult >>= aEvent);
+        OUString aStatus;
+        CPPUNIT_ASSERT(aEvent.Result >>= aStatus);
+        return aStatus;
     }
 };
 
@@ -90,6 +107,84 @@ CPPUNIT_TEST_FIXTURE(SwCoreCrsrTest, testFindReplace)
     // - Actual  : foo
     // i.e. the foo on the second line was not replaced.
     CPPUNIT_ASSERT_EQUAL(u"bar"_ustr, aActualStart);
+}
+
+CPPUNIT_TEST_FIXTURE(SwCoreCrsrTest, testReplacePassageAcrossVisibleTrackedDeletions)
+{
+    createSwDoc("tracked-visible-passage.docx");
+    getSwDocShell()->GetWrtShell()->SetRedlineFlagsAndCheckInsMode(RedlineFlags::On
+                                                                 | RedlineFlags::ShowMask);
+    CPPUNIT_ASSERT_EQUAL(u"replaced"_ustr,
+                         replaceTrackedPassage(u"That afternoon, the notebook lay open again."_ustr,
+                                               u"At dusk, the notebook remained open."_ustr));
+
+    save(TestFilter::DOCX);
+    xmlDocUniquePtr pXml = parseExport(u"word/document.xml"_ustr);
+    assertXPathContent(pXml, "/w:document/w:body/w:p[1]/w:r/w:t",
+                       u"Control paragraph with unique plain text."_ustr);
+    assertXPathContent(pXml, "/w:document/w:body/w:p[2]/w:ins/w:r/w:t",
+                       u"At dusk, the notebook remained open."_ustr);
+    assertXPath(pXml, "//w:del[@w:author='Synthetic Reviewer']//w:delText[.='By']", 1);
+    assertXPath(pXml, "//w:del[@w:author='Synthetic Reviewer']//w:delText[.='was']", 1);
+    assertXPath(pXml, "//w:ins[@w:author='Synthetic Reviewer']/w:del/w:r/w:delText[.='That']", 1);
+    assertXPath(pXml, "//w:ins[@w:author='Synthetic Reviewer']/w:del/w:r/w:delText[.='lay']", 1);
+
+    CPPUNIT_ASSERT_EQUAL(u"replaced"_ustr,
+                         replaceTrackedPassage(u"At dusk, the notebook remained open."_ustr,
+                                               u"The notebook lay open at dusk."_ustr));
+    save(TestFilter::DOCX);
+    pXml = parseExport(u"word/document.xml"_ustr);
+    assertXPathContent(pXml, "/w:document/w:body/w:p[2]/w:ins/w:r/w:t",
+                       u"The notebook lay open at dusk."_ustr);
+    assertXPath(pXml, "//w:ins/w:del//w:delText[.='At dusk, the notebook remained open.']", 1);
+    assertXPath(pXml, "//*[@w:author='Synthetic Reviewer']", 4);
+}
+
+CPPUNIT_TEST_FIXTURE(SwCoreCrsrTest, testReplaceTrackedPassageRefusesDuplicateText)
+{
+    createSwDoc("tracked-visible-passage.docx");
+    const OUString aExpected = u"That afternoon, the notebook lay open again."_ustr;
+    getParagraph(1)->setString(aExpected);
+    getSwDocShell()->GetWrtShell()->SetRedlineFlagsAndCheckInsMode(RedlineFlags::On
+                                                                 | RedlineFlags::ShowMask);
+    CPPUNIT_ASSERT_EQUAL(u"ambiguous"_ustr,
+                         replaceTrackedPassage(aExpected, u"Unexpected replacement."_ustr));
+
+    CPPUNIT_ASSERT_EQUAL(aExpected, getParagraph(1)->getString());
+    save(TestFilter::DOCX);
+    xmlDocUniquePtr pXml = parseExport(u"word/document.xml"_ustr);
+    assertXPath(pXml, "//w:t[.='Unexpected replacement.']", 0);
+    assertXPathContent(pXml, "//w:ins/w:r/w:t[.='That']", u"That"_ustr);
+}
+
+CPPUNIT_TEST_FIXTURE(SwCoreCrsrTest, testReplaceTrackedPassageRefusesInlineMarker)
+{
+    createSwDoc();
+    const OUString aExpected = u"Original wording"_ustr;
+    getParagraph(1)->setString(aExpected);
+    getSwDocShell()->GetWrtShell()->SetRedlineFlagsAndCheckInsMode(RedlineFlags::On
+                                                                 | RedlineFlags::ShowMask);
+    CPPUNIT_ASSERT_EQUAL(u"refused"_ustr,
+                         replaceTrackedPassage(aExpected, u"Updated\uFFF9wording"_ustr));
+
+    CPPUNIT_ASSERT_EQUAL(aExpected, getParagraph(1)->getString());
+}
+
+CPPUNIT_TEST_FIXTURE(SwCoreCrsrTest, testReplaceTrackedPassageKeepsAdjacentDeletion)
+{
+    createSwDoc();
+    getParagraph(1)->setString(u"Before After"_ustr);
+    getSwDocShell()->GetWrtShell()->SetRedlineFlagsAndCheckInsMode(RedlineFlags::On
+                                                                 | RedlineFlags::ShowMask);
+    CPPUNIT_ASSERT_EQUAL(u"replaced"_ustr, replaceTrackedPassage(u"After"_ustr, u"Later"_ustr));
+    CPPUNIT_ASSERT_EQUAL(u"replaced"_ustr, replaceTrackedPassage(u"Before "_ustr, u"Updated "_ustr));
+
+    save(TestFilter::DOCX);
+    xmlDocUniquePtr pXml = parseExport(u"word/document.xml"_ustr);
+    assertXPath(pXml, "//w:del[w:r/w:delText='After']", 1);
+    assertXPath(pXml, "//w:del[w:r/w:delText='Before ']", 1);
+    assertXPath(pXml, "//w:ins[w:r/w:t='Later']", 1);
+    assertXPath(pXml, "//w:ins[w:r/w:t='Updated ']", 1);
 }
 
 CPPUNIT_TEST_FIXTURE(SwCoreCrsrTest, testSelAllStartsWithTable)

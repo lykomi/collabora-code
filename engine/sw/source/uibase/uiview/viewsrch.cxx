@@ -32,6 +32,7 @@
 #include <sfx2/viewfrm.hxx>
 #include <svl/eitem.hxx>
 #include <svl/srchitem.hxx>
+#include <svl/stritem.hxx>
 #include <sfx2/bindings.hxx>
 #include <sfx2/request.hxx>
 #include <sfx2/kit/helper.hxx>
@@ -441,6 +442,34 @@ void SwView::ExecSearch(SfxRequest& rReq)
             rReq.Done();
             m_eLastSearchCommand = s_pSrchItem->GetCommand();
             SwView::SetMoveType(nMoveType);
+        }
+        break;
+        case FN_REPLACE_TRACKED_PASSAGE:
+        {
+            OUString aStatus = u"refused"_ustr;
+            const auto* pExpected = rReq.GetArg<SfxStringItem>(FN_PARAM_1);
+            const auto* pReplacement = rReq.GetArg<SfxStringItem>(FN_PARAM_2);
+            if (!GetDocShell()->IsReadOnly() && !IsCurrentKitViewReadOnly() && pExpected
+                && pReplacement)
+            {
+                switch (m_pWrtShell->ReplaceTrackedPassage(pExpected->GetValue(),
+                                                           pReplacement->GetValue()))
+                {
+                    case SwEditShell::TrackedReplaceResult::Replaced:
+                        aStatus = u"replaced"_ustr;
+                        break;
+                    case SwEditShell::TrackedReplaceResult::NotFound:
+                        aStatus = u"not_found"_ustr;
+                        break;
+                    case SwEditShell::TrackedReplaceResult::Ambiguous:
+                        aStatus = u"ambiguous"_ustr;
+                        break;
+                    case SwEditShell::TrackedReplaceResult::Refused:
+                        break;
+                }
+            }
+            rReq.SetReturnValue(SfxStringItem(nSlot, aStatus));
+            rReq.Done();
         }
         break;
         case FID_SEARCH_SEARCHSET:
